@@ -14,11 +14,11 @@ class OpenWindowConfig():
         self.temperature: Optional[Temperature] = temperature
 
     @staticmethod
-    def fromBytes(bytes: bytearray) -> 'OpenWindowConfig':
+    def fromBytes(_bytes: bytearray) -> 'OpenWindowConfig':
 
         w = OpenWindowConfig()
-        w.temperature = Temperature.fromByte(bytes[0])
-        w.minutes = bytes[1] * 5
+        w.temperature = Temperature.fromByte(_bytes[0])
+        w.minutes = _bytes[1] * 5
         return w
 
     def toBytes(self) -> bytearray:

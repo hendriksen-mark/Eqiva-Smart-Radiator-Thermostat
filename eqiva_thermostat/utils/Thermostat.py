@@ -1,8 +1,11 @@
 from datetime import datetime
 import asyncio
-from typing import List, Optional
+from typing import Any, List, Optional
 from bleak import BleakClient
+from bleak.exc import BleakError
 from bleak.backends.device import BLEDevice
+
+import logManager
 
 from .Listener import Listener
 from .Program import Program
@@ -12,7 +15,6 @@ from .Mode import Mode
 from .OpenWindowConfig import OpenWindowConfig
 from .EqivaException import EqivaException
 
-import logManager
 
 LOGGER = logManager.logger.get_logger(__name__)
 
@@ -57,14 +59,8 @@ class Thermostat(BleakClient, Listener):
     def __init__(self, address: str) -> None:
 
         super().__init__(address, timeout=30.0)
-        self._deviceName: Optional[str] = None
-    @property
-    def deviceName(self) -> Optional[str]:
-        return self._deviceName
 
-    @deviceName.setter
-    def deviceName(self, value: str) -> None:
-        self._deviceName = value
+        self.deviceName: str | None = None
         self.vendor: Optional[str] = None
         self.serialNumber: Optional[str] = None
         self.firmware: Optional[float] = None
@@ -78,36 +74,36 @@ class Thermostat(BleakClient, Listener):
         self.openWindowConfig: Optional[OpenWindowConfig] = None
         self.offsetTemperature: Optional[Temperature] = None
 
-    def onNotify(self, device: Optional[BLEDevice], bytes: bytearray):
+    def onNotify(self, device: Optional[BLEDevice], _bytes: bytearray):
 
         source_address = device.address if device else self.address
         LOGGER.debug(f"<<< {source_address}: received notification("
-                     f"{logManager.logger.hexstr(bytes)})")
+                     f"{logManager.logger.hexstr(_bytes)})")
 
-        if bytes.startswith(Thermostat.NOTIFY_SERIAL):
+        if _bytes.startswith(Thermostat.NOTIFY_SERIAL):
 
             self.serialNumber = bytearray(
-                [b - 0x30 for b in bytes[4:-1]]).decode()
-            self.firmware = bytes[1] / 100
+                [b - 0x30 for b in _bytes[4:-1]]).decode()
+            self.firmware = _bytes[1] / 100
             LOGGER.debug(f"{source_address}: received serialNo and firmware version: "
                         f"{self.serialNumber}, {self.firmware}")
 
-        elif bytes.startswith(Thermostat.NOTIFY_STATUS):
+        elif _bytes.startswith(Thermostat.NOTIFY_STATUS):
 
-            self.mode = Mode(mode=bytes[2])
-            self.valve = bytes[3]
-            self.temperature = Temperature.fromByte(bytes[5])
-            if len(bytes) > 9:
-                self.vacation = Vacation.fromBytes(bytes[6:10])
+            self.mode = Mode(mode=_bytes[2])
+            self.valve = _bytes[3]
+            self.temperature = Temperature.fromByte(_bytes[5])
+            if len(_bytes) > 9:
+                self.vacation = Vacation.fromBytes(_bytes[6:10])
             else:
                 self.vacation = None
 
-            if len(bytes) == 15:
+            if len(_bytes) == 15:
                 self.openWindowConfig = OpenWindowConfig.fromBytes(
-                    bytes[10:12])
-                self.comfortTemperature = Temperature.fromByte(bytes[12])
-                self.ecoTemperature = Temperature.fromByte(bytes[13])
-                self.offsetTemperature = Temperature.fromByte(bytes[14] - 7)
+                    _bytes[10:12])
+                self.comfortTemperature = Temperature.fromByte(_bytes[12])
+                self.ecoTemperature = Temperature.fromByte(_bytes[13])
+                self.offsetTemperature = Temperature.fromByte(_bytes[14] - 7)
             else:
                 self.openWindowConfig = None
                 self.comfortTemperature = None
@@ -119,54 +115,50 @@ class Thermostat(BleakClient, Listener):
             LOGGER.debug(f"{source_address}: received status: mode={str(self.mode)}, temperature={str(self.temperature)}, valve={str(self.valve)}%, vacation={str(self.vacation)}, openWindowConfig="
                         f"{str(self.openWindowConfig)}, comfortTemperature={str(self.comfortTemperature)}, ecoTemperature={str(self.ecoTemperature)}, offsetTemperature={str(self.offsetTemperature)}")
 
-        elif bytes.startswith(Thermostat.NOTIFY_PROGRAM_REQUEST):
+        elif _bytes.startswith(Thermostat.NOTIFY_PROGRAM_REQUEST):
 
-            day = bytes[1]
-            program = Program.fromBytes(bytes=bytes[2:])
+            day = _bytes[1]
+            program = Program.fromBytes(_bytes=_bytes[2:])
             self.programs[day] = program
             LOGGER.debug(f"{source_address}: received program: "
                         f"{Program.DAYS[day]}={str(program)}")
 
-        elif bytes.startswith(Thermostat.NOTIFY_PROGRAM_CONFIRM):
+        elif _bytes.startswith(Thermostat.NOTIFY_PROGRAM_CONFIRM):
 
             LOGGER.debug(f"{source_address}: program for "
-                        f"{Program.DAYS[bytes[2]]} has been successful")
+                        f"{Program.DAYS[_bytes[2]]} has been successful")
 
-    async def read_gatt_char(self, characteristic) -> bytearray:
+    async def _read_gatt_char(self, characteristic) -> bytearray:
 
-        LOGGER.debug(">>> %s: read_gatt_char(%s)" %
-                     (self.address, characteristic))
+        LOGGER.debug(f">>> {self.address}: read_gatt_char({characteristic})")
         response = await super().read_gatt_char(characteristic)
 
         if response:
-            LOGGER.debug("<<< %s: %s" %
-                         (self.address, logManager.logger.hexstr(response)))
+            LOGGER.debug(f"<<< {self.address}: {logManager.logger.hexstr(response)}")
 
         return response
 
-    async def write_gatt_char(self, characteristic, data, response):
+    async def _write_gatt_char(self, characteristic, data, response):
 
-        LOGGER.debug(">>> %s: write_gatt_char(%s, %s)" %
-                     (self.address, characteristic, logManager.logger.hexstr(data)))
+        LOGGER.debug(f">>> {self.address}: write_gatt_char({characteristic}, {logManager.logger.hexstr(data)})")
         response = await super().write_gatt_char(characteristic, data=data, response=response)
 
         if response:
-            LOGGER.debug("<<< %s: %s" %
-                         (self.address, logManager.logger.hexstr(response)))
+            LOGGER.debug(f"<<< {self.address}: {logManager.logger.hexstr(response)}")
 
         return response
 
-    async def connect(self):
+    async def connect(self, **kwargs: Any) -> None:
 
         _self = self
 
-        async def _notificationHandler(c, bytes: bytearray) -> None:
+        async def _notificationHandler(_c, _bytes: bytearray) -> None:
 
-            _self.onNotify(device=None, bytes=bytes)
+            _self.onNotify(device=None, _bytes=_bytes)
 
         LOGGER.debug(f"{self.address}: connecting...")
 
-        await super().connect()
+        await super().connect(**kwargs)
 
         if self.is_connected:
             # Use the services property instead of get_services()
@@ -177,7 +169,7 @@ class Thermostat(BleakClient, Listener):
                     await self.start_notify(
                         Thermostat.CHARACTERISTIC_NOTIFICATION_HANDLE, callback=_notificationHandler)
                     LOGGER.debug(f"{self.address}: successfully connected and notifications enabled")
-                except Exception as e:
+                except BleakError as e:
                     LOGGER.warning(f"{self.address}: failed to enable notifications for characteristic {Thermostat.CHARACTERISTIC_NOTIFICATION_HANDLE}: {e}")
                     LOGGER.debug(f"{self.address}: successfully connected (no notifications)")
             else:
@@ -195,73 +187,73 @@ class Thermostat(BleakClient, Listener):
     async def setTemperature(self, temperature: Temperature):
 
         LOGGER.info(f"{self.address}: set {str(temperature)}")
-        bytes = list(Thermostat.COMMAND_TEMPERATURE)
-        bytes.append(temperature.toByte())
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(bytes), response=True)
+        _bytes = list(Thermostat.COMMAND_TEMPERATURE)
+        _bytes.append(temperature.toByte())
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(_bytes), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def setTemperatureComfort(self):
 
         LOGGER.info(f"{self.address}: set mode to comfort")
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_TEMPERATURE_COMFORT), response=True)
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_TEMPERATURE_COMFORT), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def setTemperatureEco(self):
 
         LOGGER.info(f"{self.address}: set mode to ecor")
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_TEMPERATURE_ECO), response=True)
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_TEMPERATURE_ECO), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def setTemperatureOn(self):
 
         LOGGER.info(f"{self.address}: set thermostat on (30°C)")
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_TEMPERATURE_ON), response=True)
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_TEMPERATURE_ON), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def setTemperatureOff(self):
 
         LOGGER.info(f"{self.address}: set thermostat off (4.5°C)")
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_TEMPERATURE_OFF), response=True)
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_TEMPERATURE_OFF), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def setModeAuto(self):
 
         LOGGER.info(f"{self.address}: set mode to auto")
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_MODE_AUTO), response=True)
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_MODE_AUTO), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def setModeManual(self):
 
         LOGGER.info(f"{self.address}: set mode to manual")
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_MODE_MANUAL), response=True)
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_MODE_MANUAL), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def setBoost(self, on: bool):
 
         LOGGER.info(f"{self.address}: turn "
                     f"{'on' if on else 'off'} boost mode")
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_BOOST_START if on else Thermostat.COMMAND_BOOST_STOP), response=True)
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_BOOST_START if on else Thermostat.COMMAND_BOOST_STOP), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def requestStatus(self):
 
         LOGGER.debug(f"{self.address}: sync time and request status")
         now = datetime.now()
-        bytes = list(Thermostat.COMMAND_STATUS)
-        bytes.extend([now.year % 100, now.month, now.day,
+        _bytes = list(Thermostat.COMMAND_STATUS)
+        _bytes.extend([now.year % 100, now.month, now.day,
                      now.hour, now.minute, now.second])
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(bytes), response=True)
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(_bytes), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def setVacation(self, temperature: Temperature, vacation: Vacation):
 
         LOGGER.info(f"{self.address}: set "
                     f"{str(vacation)} with {str(temperature)}")
-        bytes = list(Thermostat.COMMAND_VACATION)
-        bytes.append(temperature.toByte() + 0x80)
-        bytes.extend(vacation.toBytes())
+        _bytes = list(Thermostat.COMMAND_VACATION)
+        _bytes.append(temperature.toByte() + 0x80)
+        _bytes.extend(vacation.toBytes())
 
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(bytes), response=True)
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(_bytes), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def requestProgram(self, day: int):
@@ -295,7 +287,7 @@ class Thermostat(BleakClient, Listener):
                             (datetime.now().weekday() + 3) % 7])
 
         for r in requests:
-            await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(r), response=True)
+            await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(r), response=True)
 
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
@@ -304,68 +296,68 @@ class Thermostat(BleakClient, Listener):
         LOGGER.info(f"{self.address}: set "
                     f"{str(program)} on {Program.DAYS[day]}")
 
-        bytes = list(Thermostat.COMMAND_SET_PROGRAM)
+        _bytes = list(Thermostat.COMMAND_SET_PROGRAM)
 
         if day == Program.DAY_TODAY:
             day = (datetime.now().weekday() + 2) % 7
         elif day == Program.DAY_TOMORROW:
             day = (datetime.now().weekday() + 3) % 7
-        bytes.append(day)
+        _bytes.append(day)
 
-        bytes.extend(program.toBytes())
+        _bytes.extend(program.toBytes())
 
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(bytes), response=True)
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(_bytes), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def setOffsetTemperature(self, offset: Temperature):
 
         LOGGER.info(f"{self.address}: set offset {str(offset)}")
-        bytes = list(Thermostat.COMMAND_OFFSET)
-        bytes.append(offset.toByte() + 7)
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(bytes), response=True)
+        _bytes = list(Thermostat.COMMAND_OFFSET)
+        _bytes.append(offset.toByte() + 7)
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(_bytes), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def setComfortEcoTemperature(self, comfort: Temperature, eco: Temperature):
 
         LOGGER.info(f"{self.address}: set comfort to "
                     f"{str(comfort)} and eco to {str(eco)}")
-        bytes = list(Thermostat.COMMAND_COMFORT_ECO)
-        bytes.append(comfort.toByte())
-        bytes.append(eco.toByte())
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(bytes), response=True)
+        _bytes = list(Thermostat.COMMAND_COMFORT_ECO)
+        _bytes.append(comfort.toByte())
+        _bytes.append(eco.toByte())
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(_bytes), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def setOpenWindow(self, openWindowConfig: OpenWindowConfig):
 
         LOGGER.info(f"{self.address}: set open window to "
                     f"{str(openWindowConfig)}")
-        bytes = list(Thermostat.COMMAND_OPEN_WINDOW)
-        bytes.extend(openWindowConfig.toBytes())
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(bytes), response=True)
+        _bytes = list(Thermostat.COMMAND_OPEN_WINDOW)
+        _bytes.extend(openWindowConfig.toBytes())
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(_bytes), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def setLock(self, on: bool):
 
         LOGGER.info(f"{self.address}: turn {'on' if on else 'off'} lock")
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_LOCK_ON if on else Thermostat.COMMAND_LOCK_OFF), response=True)
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_LOCK_ON if on else Thermostat.COMMAND_LOCK_OFF), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def reset(self):
 
         LOGGER.info(f"{self.address}: perform factory reset")
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_RESET), response=True)
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_RESET), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def requestSerialNo(self) -> None:
 
         LOGGER.info(f"{self.address}: request serialno")
-        await self.write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_SERIAL), response=True)
+        await self._write_gatt_char(Thermostat.CHARACTERISTIC_REQUEST_HANDLE, bytearray(Thermostat.COMMAND_SERIAL), response=True)
         await asyncio.sleep(Thermostat.WAIT_NOTIFICATION)
 
     async def requestName(self) -> str:
 
         LOGGER.info(f"{self.address}: request name")
-        name = await self.read_gatt_char(Thermostat.CHARACTERISTIC_DEVICE_NAME_STRING)
+        name = await self._read_gatt_char(Thermostat.CHARACTERISTIC_DEVICE_NAME_STRING)
         decoded_name = name.decode()
         self.deviceName = decoded_name
         LOGGER.info(f"{self.address}: name is {self.deviceName}")
@@ -374,7 +366,7 @@ class Thermostat(BleakClient, Listener):
     async def requestVendor(self) -> str:
 
         LOGGER.info(f"{self.address}: request vendor")
-        vendor = await self.read_gatt_char(Thermostat.CHARACTERISTIC_VENDOR_STRING)
+        vendor = await self._read_gatt_char(Thermostat.CHARACTERISTIC_VENDOR_STRING)
         decoded_vendor = vendor.decode()
         self.vendor = decoded_vendor
         LOGGER.info(f"{self.address}: vendor is {self.vendor}")

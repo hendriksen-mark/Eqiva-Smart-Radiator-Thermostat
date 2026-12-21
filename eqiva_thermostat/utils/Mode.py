@@ -29,4 +29,4 @@ class Mode():
 
     def __str__(self):
 
-        return "Mode(modes=[%s])" % (",".join(self.to_dict()))
+        return f"Mode(modes=[{','.join(self.to_dict())}])"

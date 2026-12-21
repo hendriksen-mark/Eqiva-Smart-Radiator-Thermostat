@@ -1,3 +1,5 @@
+from typing import Optional
+
 from .Event import Event
 from .EqivaException import EqivaException
 
@@ -22,7 +24,7 @@ class Program():
     DAYS_LONG = ["Saturday", "Sunday", "Monday",
                  "Tuesday", "Wednesday", "Thursday", "Friday"]
 
-    def __init__(self, events: list = list()):
+    def __init__(self, events: Optional[list] = None):
 
         if not events:
             raise EqivaException('No events given')
@@ -33,24 +35,24 @@ class Program():
         self.events: list = events
 
     @staticmethod
-    def fromBytes(bytes: bytearray) -> 'Program':
+    def fromBytes(_bytes: bytearray) -> 'Program':
 
-        events = list()
+        events = []
         for i in range(7):
-            events.append(Event.fromBytes(bytes[i * 2: i * 2 + 2]))
+            events.append(Event.fromBytes(_bytes[i * 2: i * 2 + 2]))
 
         return Program(events=events)
 
     def toBytes(self) -> bytearray:
 
-        bytes = list()
+        _bytes = []
         for e in self.events:
-            bytes.extend(e.toBytes())
+            _bytes.extend(e.toBytes())
 
-        if len(bytes) < 14:
-            bytes.extend([0] * (14 - len(bytes)))
+        if len(_bytes) < 14:
+            _bytes.extend([0] * (14 - len(_bytes)))
 
-        return bytearray(bytes)
+        return bytearray(_bytes)
 
     def to_dict(self) -> list:
 
@@ -58,4 +60,4 @@ class Program():
 
     def __str__(self):
 
-        return "Program(%s)" % (", ".join([str(e) for e in self.events if e.hour != 0]))
+        return f"Program({', '.join([str(e) for e in self.events if e.hour != 0])})"

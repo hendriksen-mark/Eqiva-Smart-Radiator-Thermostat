@@ -30,16 +30,14 @@ class ThermostatController():
 
     async def connect(self, timeout) -> None:
 
-        LOGGER.info("Request to connect to %s" % ", ".join(self.addresses))
+        LOGGER.info(f"Request to connect to {', '.join(self.addresses)}")
         devices = await ThermostatController.scan(duration=timeout + len(self.addresses), filter_=self.addresses)
-        LOGGER.debug("Found devices are %s" % (
-            ", ".join([f"{d.name} ({d.address})" for d in devices]) if devices else "n/a"))
+        LOGGER.debug(f"Found devices are {', '.join([f'{d.name} ({d.address})' for d in devices]) if devices else 'n/a'}")
 
         if len(devices) < len(self.addresses):
             raise EqivaException(
-                message="Could not find all given addresses")
-        else:
-            self.thermostats = [Thermostat(device.address) for device in devices]
+                message=f"Could not find all given addresses: {', '.join(self.addresses)}")
+        self.thermostats = [Thermostat(device.address) for device in devices]
 
         coros = [thermostat.connect() for thermostat in self.thermostats]
         await asyncio.gather(*coros)
@@ -222,7 +220,7 @@ class ThermostatController():
         else:
             consumed_filter = None
 
-        def callback(device: BLEDevice, advertising_data: AdvertisementData):
+        def callback(device: BLEDevice, _advertising_data: AdvertisementData):
 
             if device not in found_devices and device.name:
                 found_devices.add(device)
@@ -248,7 +246,7 @@ class ThermostatController():
         if ThermostatController.use_bdaddr:
             scanner_kwargs["cb"] = {"use_bdaddr": ThermostatController.use_bdaddr}
 
-        async with BleakScanner(callback, **scanner_kwargs) as scanner:
+        async with BleakScanner(callback, **scanner_kwargs) as _scanner:
             if consumed_filter:
                 start_time = time.time()
                 while consumed_filter and (start_time + duration) > time.time():

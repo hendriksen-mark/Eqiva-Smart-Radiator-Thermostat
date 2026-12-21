@@ -1,8 +1,8 @@
 import os
 import re
 from typing import Optional
-from .Thermostat import Thermostat
 import logManager
+from .Thermostat import Thermostat
 
 LOGGER = logManager.logger.get_logger(__name__)
 
@@ -19,7 +19,7 @@ class Alias():
                                     if "HOME" in os.environ else "~", Alias._KNOWN_DEVICES_FILE)
 
             if os.path.isfile(filename):
-                with open(filename, "r") as ins:
+                with open(filename, "r", encoding="utf-8") as ins:
                     for line in ins:
                         # Remove comments marked with #
                         line = re.sub(r"\s*#.*", "", line)
@@ -28,7 +28,7 @@ class Alias():
                         if _m and (_m.groups()[0].upper().startswith(Thermostat.MAC_PREFIX) or _m.groups()[0].upper().endswith(Thermostat.MAC_PREFIX)):
                             self.aliases[_m.groups()[0]] = _m.groups()[1]
 
-        except:
+        except (OSError, KeyError, UnicodeError):
             pass
 
     def resolve(self, label: str) -> 'Optional[set[str]]':
@@ -43,8 +43,7 @@ class Alias():
             macs = {a.upper()
                     for a in self.aliases if label in self.aliases[a]}
             if macs:
-                LOGGER.debug("Found mac-addresses for aliases: %s" %
-                             ", ".join(macs))
+                LOGGER.debug(f"Found mac-addresses for aliases: {', '.join(macs)}")
             else:
                 LOGGER.debug("No aliases found")
 

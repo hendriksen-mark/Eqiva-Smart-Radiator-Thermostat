@@ -9,6 +9,8 @@ from bleak.exc import BleakError
 from bleak.backends.device import BLEDevice
 #from bleak.backends.scanner import BLEDevice
 
+import logManager
+
 from .Thermostat import Thermostat
 from .Event import Event
 from .Listener import Listener
@@ -22,8 +24,6 @@ from .Alias import Alias
 from .ThermostatController import ThermostatController
 
 _MAX_BLE_CONNECTIONS = 8
-
-import logManager
 
 LOGGER = logManager.logger.get_logger(__name__)
 
@@ -189,7 +189,7 @@ class ThermostatCLI():
             argv.pop(0)
             if "--log" in sys.argv:
                 logManager.logger.configure_logger(sys.argv[sys.argv.index("--log") + 1])
-                
+
             if "--macos-use-bdaddr" in sys.argv:
                 ThermostatController.use_bdaddr = True
                 LOGGER.info("Using bdaddr for macOS")
@@ -210,9 +210,8 @@ class ThermostatCLI():
             else:
                 addresses, commands = self.parse_args(sys.argv)
                 if addresses and len(addresses) > _MAX_BLE_CONNECTIONS:
-                    raise EqivaException(message="Too many simultaneous connections requested, i.e. max. %i but requested %i" % (
-                        _MAX_BLE_CONNECTIONS, len(addresses)))
-                elif addresses and commands:
+                    raise EqivaException(message=f"Too many simultaneous connections requested, i.e. max. {_MAX_BLE_CONNECTIONS} but requested {len(addresses)}")
+                if addresses and commands:
                     asyncio.run(self.process(
                         addresses=list(addresses), commands=commands))
                 elif not addresses:
@@ -223,8 +222,7 @@ class ThermostatCLI():
             LOGGER.error(e.message)
 
         except TimeoutError:
-            LOGGER.error(
-                f"TimeoutError! Maybe too many connections simultaneously?")
+            LOGGER.error("TimeoutError! Maybe too many connections simultaneously?")
 
         except KeyboardInterrupt:
             pass
@@ -266,8 +264,7 @@ USAGE:   eqiva.py <mac_1/alias_1> [<mac_2/alias_2>] ... --<command_1> [<param_1>
 
             def onScanSeen(self, device: BLEDevice) -> None:
                 self._seen.add(device)
-                print(' %i bluetooth devices seen' %
-                      len(self._seen), end='\r', file=sys.stderr, flush=True)
+                print(f' {len(self._seen)} bluetooth devices seen', end='\r', file=sys.stderr, flush=True)
 
             def onScanFound(self, device: BLEDevice) -> None:
                 print(f"{device.address}     {device.name}", flush=True)
@@ -277,41 +274,41 @@ USAGE:   eqiva.py <mac_1/alias_1> [<mac_2/alias_2>] ... --<command_1> [<param_1>
 
     def print_help(self):
 
-        help = self._build_help(header=True)
+        _help = self._build_help(header=True)
 
-        help += "\nBasic commands:"
-        help += self._build_help(command="temp")
-        help += self._build_help(command="mode")
-        help += self._build_help(command="boost")
-        help += self._build_help(command="vacation")
-        help += self._build_help(command="status")
+        _help += "\nBasic commands:"
+        _help += self._build_help(command="temp")
+        _help += self._build_help(command="mode")
+        _help += self._build_help(command="boost")
+        _help += self._build_help(command="vacation")
+        _help += self._build_help(command="status")
 
-        help += "\n\nConfiguration commands:"
-        help += self._build_help(command="program")
-        help += self._build_help(command="offset")
-        help += self._build_help(command="comforteco")
-        help += self._build_help(command="openwindow")
-        help += self._build_help(command="lock")
+        _help += "\n\nConfiguration commands:"
+        _help += self._build_help(command="program")
+        _help += self._build_help(command="offset")
+        _help += self._build_help(command="comforteco")
+        _help += self._build_help(command="openwindow")
+        _help += self._build_help(command="lock")
 
-        help += "\n\nSetup commands:"
-        help += self._build_help(command="scan")
-        help += self._build_help(command="aliases")
-        help += self._build_help(command="reset")
+        _help += "\n\nSetup commands:"
+        _help += self._build_help(command="scan")
+        _help += self._build_help(command="aliases")
+        _help += self._build_help(command="reset")
 
-        help += "\n\nOther commands:"
-        help += self._build_help(command="serial")
-        help += self._build_help(command="name")
-        help += self._build_help(command="vendor")
-        help += self._build_help(command="dump")
-        help += self._build_help(command="print")
-        help += self._build_help(command="commands")
-        help += self._build_help(command="json")
-        help += self._build_help(command="log")
-        help += self._build_help(command="macos-use-bdaddr")
-        help += self._build_help(command="help")
+        _help += "\n\nOther commands:"
+        _help += self._build_help(command="serial")
+        _help += self._build_help(command="name")
+        _help += self._build_help(command="vendor")
+        _help += self._build_help(command="dump")
+        _help += self._build_help(command="print")
+        _help += self._build_help(command="commands")
+        _help += self._build_help(command="json")
+        _help += self._build_help(command="log")
+        _help += self._build_help(command="macos-use-bdaddr")
+        _help += self._build_help(command="help")
 
-        help += "\n"
-        print(help, file=sys.stderr, flush=True)
+        _help += "\n"
+        print(_help, file=sys.stderr, flush=True)
 
     def to_human_readable(self, controller: ThermostatController, command_style: bool = False) -> str:
 
@@ -324,15 +321,12 @@ USAGE:   eqiva.py <mac_1/alias_1> [<mac_2/alias_2>] ... --<command_1> [<param_1>
                     s.append(" --mode auto")
                 elif Mode.MODES[1] in modes:
                     s.append(" --mode manual")
-                s.append(" --boost %s" %
-                         ("on" if Mode.MODES[3] in modes else "off"))
-                s.append(" --lock %s" %
-                         ("on" if Mode.MODES[6] in modes else "off"))
+                s.append(f" --boost {'on' if Mode.MODES[3] in modes else 'off'}")
+                s.append(f" --lock {'on' if Mode.MODES[6] in modes else 'off'}")
                 return "\n".join(s)
-            else:
-                return ", ".join([m.lower().replace("_", " ") for m in modes])
+            return ", ".join([m.lower().replace("_", " ") for m in modes])
 
-        def temp_to_human_readable(temp: 'Temperature | None') -> str:
+        def temp_to_human_readable(temp: Temperature | None) -> str:
 
             if not temp:
                 return "n/a"
@@ -340,37 +334,32 @@ USAGE:   eqiva.py <mac_1/alias_1> [<mac_2/alias_2>] ... --<command_1> [<param_1>
             if command_style:
                 return f"{temp.valueC:.1f}"
 
-            else:
-                return f"{temp.valueC:.1f}°C ({temp.fahrenheit():.1f}°F)"
+            return f"{temp.valueC:.1f}°C ({temp.fahrenheit():.1f}°F)"
 
-        def vacation_to_human_readable(vacation: 'Vacation | None', temperature: 'Temperature | None') -> str:
+        def vacation_to_human_readable(vacation: Vacation | None, temperature: Temperature | None) -> str:
 
             if vacation and vacation.until:
                 if command_style:
-                    return "%s %s" % (vacation.until.strftime("%Y-%m-%d %H:%M"), temp_to_human_readable(temperature))
-                else:
-                    return "%s until %s" % (temp_to_human_readable(temperature), vacation.until.strftime("%Y-%m-%d %H:%M"))
-            else:
-                return "" if command_style else "off"
+                    return f"{vacation.until.strftime('%Y-%m-%d %H:%M')} {temp_to_human_readable(temperature)}"
+                return f"{temp_to_human_readable(temperature)} until {vacation.until.strftime('%Y-%m-%d %H:%M')}"
+            return "" if command_style else "off"
 
-        def openwindow_to_human_readable(openwindowconfig: 'OpenWindowConfig | None') -> str:
+        def openwindow_to_human_readable(openwindowconfig: OpenWindowConfig | None) -> str:
 
             if not openwindowconfig:
                 return "n/a"
 
             if command_style:
                 return f"{temp_to_human_readable(openwindowconfig.temperature)} {openwindowconfig.minutes}"
-            else:
-                return f"{temp_to_human_readable(openwindowconfig.temperature)} for {openwindowconfig.minutes} minutes"
+            return f"{temp_to_human_readable(openwindowconfig.temperature)} for {openwindowconfig.minutes} minutes"
 
         def event_to_human_readable(event: Event) -> str:
 
             if command_style and event.hour == 24:
                 return f"{temp_to_human_readable(event.temperature)}"
-            elif command_style:
+            if command_style:
                 return f"{temp_to_human_readable(event.temperature)} {event.hour:02}:{event.minute:02}"
-            else:
-                return f"{temp_to_human_readable(event.temperature)} until {event.hour:02}:{event.minute:02}"
+            return f"{temp_to_human_readable(event.temperature)} until {event.hour:02}:{event.minute:02}"
 
         def program_to_human_readable(program: Optional[Program]) -> str:
 
@@ -387,56 +376,40 @@ USAGE:   eqiva.py <mac_1/alias_1> [<mac_2/alias_2>] ... --<command_1> [<param_1>
             s = list()
             s.append("")
             s.append("Thermostat %s" % thermostat.address)
-            if thermostat.name and not command_style:
-                s.append("  Name:                %s" % thermostat.name)
+            if thermostat.deviceName and not command_style:
+                s.append(f"  Name:                {thermostat.deviceName}")
 
             if thermostat.vendor and not command_style:
-                s.append("  Vendor:              %s" % thermostat.vendor)
+                s.append(f"  Vendor:              {thermostat.vendor}")
 
             if thermostat.serialNumber and not command_style:
-                s.append("  Serial no.:          %s" % thermostat.serialNumber)
-                s.append("  Firmware:            %s" % thermostat.firmware)
+                s.append(f"  Serial no.:          {thermostat.serialNumber}")
+                s.append(f"  Firmware:            {thermostat.firmware}")
 
             if thermostat.mode and not command_style:
-                s.append("  Modes:               %s" %
-                         mode_to_human_readable(thermostat.mode))
-                s.append("  Temperature:         %s" %
-                         temp_to_human_readable(thermostat.temperature))
-                s.append("  Vacation:            %s" % vacation_to_human_readable(
-                    thermostat.vacation, temperature=thermostat.temperature))
-                s.append("  Valve:               %s" %
-                         (f"{thermostat.valve}%"))
+                s.append(f"  Modes:               {mode_to_human_readable(thermostat.mode)}")
+                s.append(f"  Temperature:         {temp_to_human_readable(thermostat.temperature)}")
+                s.append(f"  Vacation:            {vacation_to_human_readable(thermostat.vacation, temperature=thermostat.temperature)}")
+                s.append(f"  Valve:               {thermostat.valve}%")
                 s.append("")
-                s.append("  Comfort temperature: %s" %
-                         temp_to_human_readable(thermostat.comfortTemperature))
-                s.append("  Eco temperature:     %s" %
-                         temp_to_human_readable(thermostat.ecoTemperature))
-                s.append("  Open window mode:    %s" %
-                         openwindow_to_human_readable(thermostat.openWindowConfig))
-                s.append("  Offset temperature:  %s" %
-                         temp_to_human_readable(thermostat.offsetTemperature))
+                s.append(f"  Comfort temperature: {temp_to_human_readable(thermostat.comfortTemperature)}")
+                s.append(f"  Eco temperature:     {temp_to_human_readable(thermostat.ecoTemperature)}")
+                s.append(f"  Open window mode:    {openwindow_to_human_readable(thermostat.openWindowConfig)}")
+                s.append(f"  Offset temperature:  {temp_to_human_readable(thermostat.offsetTemperature)}")
                 s.append("")
             elif thermostat.mode:
                 s.append(mode_to_human_readable(thermostat.mode))
-                s.append(" --temp %s" %
-                         temp_to_human_readable(thermostat.temperature))
+                s.append(f" --temp {temp_to_human_readable(thermostat.temperature)}")
                 if thermostat.vacation and thermostat.vacation.until:
-                    s.append(" --vacation %s" % vacation_to_human_readable(
-                        thermostat.vacation, temperature=thermostat.temperature))
-                s.append(" --comforteco %s %s" % (
-                    temp_to_human_readable(thermostat.comfortTemperature),
-                    temp_to_human_readable(thermostat.ecoTemperature)))
-                s.append(" --openwindow %s" %
-                         openwindow_to_human_readable(thermostat.openWindowConfig))
-                s.append(" --offset %s" %
-                         temp_to_human_readable(thermostat.offsetTemperature))
+                    s.append(f" --vacation {vacation_to_human_readable(thermostat.vacation, temperature=thermostat.temperature)}")
+                s.append(f" --comforteco {temp_to_human_readable(thermostat.comfortTemperature)} {temp_to_human_readable(thermostat.ecoTemperature)}")
+                s.append(f" --openwindow {openwindow_to_human_readable(thermostat.openWindowConfig)}")
+                s.append(f" --offset {temp_to_human_readable(thermostat.offsetTemperature)}")
 
             if command_style:
-                s.extend([" --program %s %s" % (Program.DAYS[(d + 2) % 7], program_to_human_readable(thermostat.programs[(d + 2) %
-                                                                                                                         7])) for d in range(7) if thermostat.programs[(d + 2) % 7]])
+                s.extend([f" --program {Program.DAYS[(d + 2) % 7]} {program_to_human_readable(thermostat.programs[(d + 2) % 7])}" for d in range(7) if thermostat.programs[(d + 2) % 7]])
             else:
-                s.extend(["  Program on %s:\n%s\n" % (Program.DAYS_LONG[(d + 2) % 7], program_to_human_readable(thermostat.programs[(d + 2) %
-                                                                                                                                    7])) for d in range(7) if thermostat.programs[(d + 2) % 7]])
+                s.extend([f"  Program on {Program.DAYS_LONG[(d + 2) % 7]}:\n{program_to_human_readable(thermostat.programs[(d + 2) % 7])}\n" for d in range(7) if thermostat.programs[(d + 2) % 7]])
 
             return "\n".join(s)
 
@@ -616,7 +589,7 @@ USAGE:   eqiva.py <mac_1/alias_1> [<mac_2/alias_2>] ... --<command_1> [<param_1>
 
             cmd = command[ThermostatCLI._COMMAND]
             if cmd not in ThermostatCLI.COMMANDS:
-                errors.append("ERROR: Unknown command <%s>" % cmd)
+                errors.append(f"ERROR: Unknown command <{cmd}>")
                 continue
 
             cmd_def = ThermostatCLI.COMMANDS[cmd]

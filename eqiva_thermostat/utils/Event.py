@@ -15,11 +15,11 @@ class Event():
         self.temperature: Optional[Temperature] = temperature
 
     @staticmethod
-    def fromBytes(bytes: bytearray) -> 'Event':
+    def fromBytes(_bytes: bytearray) -> 'Event':
 
-        temperature = Temperature.fromByte(bytes[0])
-        hour = bytes[1] // 6
-        minute = bytes[1] % 6 * 10
+        temperature = Temperature.fromByte(_bytes[0])
+        hour = _bytes[1] // 6
+        minute = _bytes[1] % 6 * 10
         return Event(temperature=temperature, hour=hour, minute=minute)
 
     def toBytes(self) -> bytearray:

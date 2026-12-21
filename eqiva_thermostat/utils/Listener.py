@@ -22,6 +22,6 @@ class Listener():
 
         pass
 
-    def onNotify(self, device: BLEDevice, bytes: bytearray) -> None:
+    def onNotify(self, device: BLEDevice, _bytes: bytearray) -> None:
 
         pass

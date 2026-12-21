@@ -93,7 +93,7 @@ async def do_stuff1() -> None:
 if __name__ == '__main__':
     try:
         asyncio.run(do_stuff1())
-    except Exception as e:
+    except (OSError, RuntimeError) as e:
         print(f"Error: {e}")
         if hasattr(e, 'args') and e.args:
             print(f"Details: {e.args[0]}")
